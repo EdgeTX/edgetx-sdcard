@@ -8,8 +8,34 @@ Tools like [Buddy](https://buddy.edgetx.org) will do most of this automatically 
 
 However, if you want to do this manually:
 1. Download the appropriate zip file for your radio (either listed below, or in [sdcard.json](https://github.com/EdgeTX/edgetx-sdcard/blob/master/sdcard.json)) from the [releases page](https://github.com/EdgeTX/edgetx-sdcard/releases) (expand the Assets heading if you don't see the files).
-2. Unzip the zip archive and put the contents onto a FAT32-formatted (NOT exFAT!) SD Card (preferably smaller than 32GB).
+2. Unzip the zip archive and put the contents onto a FAT32-formatted SD card. EdgeTX does not support exFAT.
 3. If you want the voice pack also, download your preferred voicepack language from the [Voice Pack Repo](https://github.com/EdgeTX/edgetx-sdcard-sounds/releases), unzip the archive, and add it to your SD card.
+
+### Formatting larger SD cards on Windows 11
+
+An SD card of 32 GB or less is usually the easiest to prepare. Larger cards can also work when formatted as FAT32, provided your radio supports the card. SDXC cards typically come formatted as exFAT.
+
+Windows 11 versions 24H2 and 25H2 with [KB5083631 or a later update that includes this change](https://support.microsoft.com/en-us/servicing/os/windows-11/2026/04/april-30-2026-kb5083631-os-builds-26200-8328-and-26100-8328-preview) can format FAT32 volumes up to 2 TB from the command line. Check your radio's supported card capacities before choosing a card.
+
+1. Back up the SD card, including any models and radio settings. **Formatting erases the selected volume.**
+2. Confirm the SD card's drive letter in File Explorer and open Windows Terminal as administrator.
+3. Run the command below, replacing `E:` with the SD card's drive letter. Windows selects the default allocation unit size.
+
+   ```cmd
+   format.exe E: /FS:FAT32 /Q
+   ```
+
+4. Once formatting completes, copy the extracted EdgeTX SD card contents to the root of the card.
+
+### Choosing a FAT32 cluster size
+
+EdgeTX stores many small files, including model and radio settings. The author of this guide recommends 4 KiB (4096-byte) clusters where supported because smaller clusters waste less space on small files. Any FAT32 cluster size valid for the volume should work with EdgeTX, including the Windows default.
+
+To request 4 KiB clusters, add `/A:4096` to the format command. If Windows rejects that size for your volume, omit `/A:4096` to let Windows choose.
+
+```cmd
+format.exe E: /FS:FAT32 /A:4096 /Q
+```
 
 ## Platforms
 
