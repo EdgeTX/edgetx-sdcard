@@ -27,6 +27,16 @@ Windows 11 versions 24H2 and 25H2 with [KB5083631 or a later update that include
 
 4. Once formatting completes, copy the extracted EdgeTX SD card contents to the root of the card.
 
+### Choosing a FAT32 cluster size
+
+EdgeTX stores many small files, including model and radio settings. The author of this guide recommends 4 KiB (4096-byte) clusters where supported because smaller clusters waste less space on small files. Any FAT32 cluster size valid for the volume should work with EdgeTX, including the Windows default.
+
+To request 4 KiB clusters, add `/A:4096` to the format command. If Windows rejects that size for your volume, omit `/A:4096` to let Windows choose.
+
+```cmd
+format.exe E: /FS:FAT32 /A:4096 /Q
+```
+
 ## Platforms
 
 The contents of this repository are organised by color type and screen size, with zip archives generated for each color type and screen size.
