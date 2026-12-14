@@ -20,10 +20,10 @@
 
 -- Widget to count number of flights
 -- Offer Shmuely
--- Date: 2022-2024
--- flight considered successful: after 30sec the engine above 25%, and telemetry is active (to indicated that the model connected), and safe switch ON
+-- Date: 2022-2026
+-- flight considered successful: after 30sec the engine above 25%, and telemetry is active (to indicate that the model connected), and safe switch ON
 -- flight considered ended: after 8sec of battery disconnection (detected by no telemetry)
--- warning: do NOT use this widget if model is using GV9!!!
+-- warning: do NOT use this widget if model is using GV9 or GV8
 -- history of flights is kept at /flights-history.csv
 
 -- widget assume the following:
@@ -32,6 +32,7 @@
 --   there is telemetry with one of the above [RSSI|RxBt|A1|A2|1RSS|2RSS|RQly]
 --   there is a safe switch (arm switch)
 --   global variable GV9 is free (i.e. not used)
+--   when "count above 1000 (use GV8)" option is enabled, GV8 should also be free
 
 -- state machine:
 --   ground --> flight-starting --> flight-on --> flight-ending --> ground
@@ -57,8 +58,7 @@ local args = {...}
 local triggerTypeDefs = args[1]
 
 local app_name = "Flights"
-local app_ver = "2.2"
-
+local app_ver = "2.4"
 local lvSCALE = lvgl.LCD_SCALE or 1
 local is800 = (LCD_W==800)
 
@@ -115,16 +115,37 @@ end
 --------------------------------------------------------------------------------------------------------
 -- get flight count
 local function getFlightCount(wgt)
-    -- get GV9 (index = 0) from Flight mode 0 (FM0)
-    local num_flights = model.getGlobalVariable(8, 0)
+    -- get GV9 (index = 8) from Flight mode 0 (FM0)
+    local gv9_lsb = model.getGlobalVariable(9-1, 0) or 0
+    if gv9_lsb < 0 then
+        gv9_lsb = 0
+    end
 
-    -- local model_name = model.getInfo().name
-    -- local num_flights = wgt.flightCountHWriter.getValue(model_name)
-    return num_flights or 0
+    local gv8_msb = 0
+    if wgt.options.use_gv8 == 1 then
+        -- get GV8 (index = 7) from Flight mode 0 (FM0)
+        gv8_msb = model.getGlobalVariable(8-1, 0) or 0
+        if gv8_msb < 0 then
+            gv8_msb = 0
+        end
+    end
+
+    local num_flights = gv8_msb * 1000 + gv9_lsb
+    return num_flights
 end
 
 local function setFlightCount(wgt, newCount)
-    model.setGlobalVariable(8, 0, newCount)
+    newCount = math.max(newCount or 0, 0)
+
+    if wgt.options.use_gv8 == 1 then
+        local gv8_msb = math.floor(newCount / 1000)
+        local gv9_lsb = newCount % 1000
+        model.setGlobalVariable(8-1, 0, gv8_msb)
+        model.setGlobalVariable(9-1, 0, gv9_lsb)
+    else
+        newCount = math.min(newCount, 999)
+        model.setGlobalVariable(9-1, 0, newCount)
+    end
 
     -- local model_name = model.getInfo().name
     -- wgt.flightCountHWriter.setValue(model.getInfo().name, newCount)
@@ -139,32 +160,34 @@ local function doNewFlightTasks(wgt)
 
     -- beep
     if (wgt.enable_sounds == 1) then
-        local is_exist_file_10 = wgt.flightHistory.isFileExist("/WIDGETS/" .. app_name .. "/flight_logged_10.wav")
+        local is_exist_file_10 = wgt.flightHistory.isFileExist("/WIDGETS/" .. app_name .. "/audio/flight_logged_10.wav")
         log("is_exist_file_10: %s", is_exist_file_10)
 
         if (is_exist_file_10 == true) and (new_flight_count % 10 == 0) then
-            playFile("/WIDGETS/" .. app_name .. "/flight_logged_10.wav")
+            playFile("/WIDGETS/" .. app_name .. "/audio/flight_logged_10.wav")
         else
-            playFile("/WIDGETS/" .. app_name .. "/flight_logged.wav")
+            playFile("/WIDGETS/" .. app_name .. "/audio/flight_logged.wav")
         end
     end
 
     if (wgt.enable_sounds == 1 and enable_count_announcement_on_start == 1) then
+        --log("playNumber(%s)", new_flight_count)
         playNumber(new_flight_count, 0)
-        playFile("/WIDGETS/" .. app_name .. "/flights.wav")
+        playFile("/WIDGETS/" .. app_name .. "/audio/flights.wav")
     end
 end
 
 local function doEndOfFlightTasks(wgt)
     log("doEndOfFlightTasks()")
     if (wgt.enable_sounds == 1) then
-        playFile("/WIDGETS/" .. app_name .. "/flight_ended.wav")
+        playFile("/WIDGETS/" .. app_name .. "/audio/flight_ended.wav")
     end
 
     local num_flights = getFlightCount(wgt)
     if (wgt.enable_sounds == 1 and enable_count_announcement_on_end == 1) then
+        --log("playNumber(%s)", num_flights)
         playNumber(num_flights, 0)
-        playFile("/WIDGETS/" .. app_name .. "/flights.wav")
+        playFile("/WIDGETS/" .. app_name .. "/audio/flights.wav")
     end
 
     --wgt.status.flight_duration = math.floor(wgt.status.flight_duration)
@@ -362,7 +385,6 @@ local function update(wgt, options)
     local ver, radio, maj, minor, rev, osname = getVersion()
     local nVer = maj*1000000 + minor*1000 + rev
     wgt.is_valid_ver = (nVer>=2011000)
-
     build_ui(wgt)
 end
 

@@ -62,7 +62,7 @@ function M:is_dot_1()
 end
 
 function M:is_dot_2()
-    return self.status.is_throwing or self.status.is_still_flying
+    return status_me.is_throwing or status_me.is_still_flying
 end
 
 
