@@ -15,7 +15,7 @@
 
 -- Displays UI rendering performance from lvgl.getPerf() and the CPU load
 -- from getCpuLoad() and, optionally, publishes them as Lua telemetry
--- sensors (FPS, TASK, CPU) that can be logged, used in logical switches or
+-- sensors (FPS, UI%, CPU%) that can be logged, used in logical switches or
 -- shown in other widgets.
 
 local name = "UI Perf"
@@ -26,9 +26,13 @@ local SENSOR_INSTANCE = 0xE0
 
 -- lvgl.getPerf() refreshes its figures every 300ms, no need to poll faster
 local UPDATE_PERIOD = 30 -- 10ms ticks
+local MAX_FPS = 33
+
+-- LVGL scale factor for high-DPI displays
+local lvSCALE = lvgl.LCD_SCALE or 1
 
 local options = {
-    { "sensors", BOOL, 1 },
+    { "sensors", BOOL, 0 },
     { "textcolor", COLOR, COLOR_THEME_PRIMARY1 },
 }
 
@@ -43,13 +47,27 @@ end
 local function format_texts(widget)
     local keys = widget.keys
     if not keys then return end
-    local parts = {}
     for i, k in ipairs(keys) do
         local v = widget.text[k] or "--"
+        if widget.showValues == false then
+            v = ""
+        end
         widget.label[k] = k .. ": " .. v
-        parts[i] = k == "FPS" and (v .. " FPS") or (v .. " " .. k)
     end
-    widget.line = table.concat(parts, "  ")
+end
+
+local TRACK_COLOR = DARKGREY or GREY
+
+local function clamp_pct(v)
+    return math.max(0, math.min(100, v))
+end
+
+-- high fps is good, high ui task / cpu load is bad
+local function bar_color(key, pct)
+    local load = key == "FPS" and (100 - pct) or pct
+    if load < 60 then return GREEN end
+    if load < 85 then return ORANGE end
+    return RED
 end
 
 local function sample(widget)
@@ -61,22 +79,25 @@ local function sample(widget)
 
     if widget.hasPerf then
         widget.fps, widget.taskload = lvgl.getPerf()
-        widget.text.FPS = string.format("%d", widget.fps)
-        widget.text.TASK = string.format("%d%%", widget.taskload)
+        widget.text.FPS = string.format("%d/%d", widget.fps, MAX_FPS)
+        widget.text.UI = string.format("%d%%", widget.taskload)
+        widget.pct.FPS = clamp_pct(100 * widget.fps / MAX_FPS)
+        widget.pct.UI = clamp_pct(widget.taskload)
     end
     if widget.hasCpu then
         widget.cpu = getCpuLoad()
         widget.text.CPU = widget.cpu and string.format("%d%%", widget.cpu) or nil
+        widget.pct.CPU = clamp_pct(widget.cpu or 0)
     end
     format_texts(widget)
 
     if widget.options.sensors == 1 then
         if widget.hasPerf then
             setTelemetryValue(SENSOR_ID, 0, SENSOR_INSTANCE, widget.fps, UNIT_RAW, 0, "FPS")
-            setTelemetryValue(SENSOR_ID + 1, 0, SENSOR_INSTANCE, widget.taskload, UNIT_PERCENT, 0, "TASK")
+            setTelemetryValue(SENSOR_ID + 1, 0, SENSOR_INSTANCE, widget.taskload, UNIT_PERCENT, 0, "UI%")
         end
         if widget.cpu then
-            setTelemetryValue(SENSOR_ID + 2, 0, SENSOR_INSTANCE, widget.cpu, UNIT_PERCENT, 0, "CPU")
+            setTelemetryValue(SENSOR_ID + 2, 0, SENSOR_INSTANCE, widget.cpu, UNIT_PERCENT, 0, "CPU%")
         end
     end
 end
@@ -98,31 +119,37 @@ local function build(widget)
     local keys = {}
     if widget.hasPerf then
         keys[#keys + 1] = "FPS"
-        keys[#keys + 1] = "TASK"
+        keys[#keys + 1] = "UI"
     end
-    -- getCpuLoad() returns nil in the simulator
-    if widget.hasCpu and getCpuLoad() ~= nil then
         keys[#keys + 1] = "CPU"
-    end
 
     widget.keys = keys
     format_texts(widget)
 
-    local font = z.h >= 120 and MIDSIZE or 0
-    local lineH = z.h >= 120 and 30 or 18
-
-    if z.h < 4 + #keys * lineH then
-        lvgl.label({
-            x = 2, y = 2, font = SMLSIZE, color = color,
-            text = function() return widget.line end,
-        })
-        return
-    end
+    local font = z.h >= 60 and 0 or SMLSIZE
+    local lineH = (z.h >= 60) and 18 * lvSCALE or 13*lvSCALE
+    local lineY = (z.h >= 60) and 4 * lvSCALE or 0 * lvSCALE
+    local barW = math.floor(z.w * 0.4)
+    local barX = z.w - barW - 4 * lvSCALE
+    local barH = math.max(lineH - 6 * lvSCALE, 4)
+    local r = math.floor(barH / 2)
 
     for i, k in ipairs(keys) do
+        local y = lineY + (i - 1) * lineH
+        local pct = widget.pct
         lvgl.label({
-            x = 4, y = 4 + (i - 1) * lineH, font = font, color = color,
+            x = 4, y = y, font = font, color = color,
             text = function() return widget.label[k] end,
+        })
+
+        -- dark track plus a fill that grows from the left
+        local barY = y + 2 * lvSCALE
+        lvgl.rectangle({ x = barX, y = barY, w = barW, h = barH, filled = true, rounded = r, color = TRACK_COLOR })
+        lvgl.rectangle({
+            x = barX, y = barY, w = 2 * r, h = barH, filled = true, rounded = r,
+            color = function() return bar_color(k, pct[k] or 0) end,
+            visible = function() return (pct[k] or 0) > 0 end,
+            size = function() return math.max(barW * (pct[k] or 0) / 100, 2 * r), barH end,
         })
     end
 end
@@ -139,12 +166,15 @@ local function create(zone, options)
         cpu = nil,
         text = {},
         label = {},
+        pct = { FPS = 0, UI = 0, CPU = 0 },
         line = "",
     }
 end
 
 local function update(widget, options)
     widget.options = options
+    -- hide the values when the zone is too narrow for text next to the bars
+    widget.showValues = widget.zone.w >= 140 * lvSCALE
     build(widget)
 end
 
