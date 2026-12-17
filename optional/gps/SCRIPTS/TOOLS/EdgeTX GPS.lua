@@ -123,8 +123,9 @@ local function satStatus()
 end
 
 local onOff = {0, 1}
+local legacyRates = {1, 2, 5, 10}
 local settingsRows = {
-  {"rate", "Navigation rate", {1, 2, 5, 10}},
+  {"rate", "Navigation rate", legacyRates},
   {"baud", "GPS UART baud", {115200, 230400}},
   {"gps", "GPS", onOff}, {"galileo", "Galileo", onOff},
   {"beidou", "BeiDou", onOff}, {"glonass", "GLONASS", onOff},
@@ -133,12 +134,26 @@ local settingsRows = {
 
 local settingsRow, settingsChoice = 1, 1
 local settingsData, settingsNotice, nextSettingsRead
+local rateMin, rateMax
 local editing = false
 
 local function readSettings(now)
   if nextSettingsRead and now < nextSettingsRead and nextSettingsRead - now <= 25 then return end
   nextSettingsRead = now + 25
   settingsData = type(getTxGPSConfig) == "function" and getTxGPSConfig() or nil
+  local first = settingsData and settingsData.minRate
+  local last = settingsData and settingsData.maxRate
+  if first ~= rateMin or last ~= rateMax then
+    rateMin, rateMax = first, last
+    local rates = legacyRates
+    if type(first) == "number" and type(last) == "number" and
+       first >= 1 and last >= first and last - first < 20 then
+      rates = {}
+      for hz = first, last do rates[#rates + 1] = hz end
+    end
+    settingsRows[1][3] = rates
+    if settingsRow == 1 then settingsChoice = math.min(settingsChoice, #rates) end
+  end
 end
 
 local function appliedSetting(key)
@@ -152,7 +167,7 @@ end
 
 local function settingText(key, value)
   if value == nil then return "-" end
-  if key == "rate" then return string.format("%g Hz", value) end
+  if key == "rate" then return string.format("%g Hz", math.floor(value * 10 + 0.5) / 10) end
   if key == "baud" then return string.format("%d", value) end
   return value == 1 and "On" or "Off"
 end
@@ -184,7 +199,11 @@ local function handleSettings(event)
       settingsChoice, settingsNotice = 1, nil
       local current = appliedSetting(row[1])
       for i, value in ipairs(row[3]) do
-        if value == current then settingsChoice = i end
+        if value == current or
+           (row[1] == "rate" and settingsData.configuredIntervalMs == math.floor(1000 / value + 0.5)) then
+          settingsChoice = i
+          break
+        end
       end
       editing = true
     end
@@ -526,24 +545,28 @@ local function drawColorEdit()
   local l, p = layout, palette
   touchTargets = {}
   local w = math.min(l.w - 10, 450)
-  local h = 138
+  local row = settingsRows[settingsRow]
+  local choices = row[3]
+  local columns = math.min(#choices, math.max(1, math.floor((w - 20) / 54)))
+  local rows = math.ceil(#choices / columns)
+  local actionY = 55 + rows * 33 + 7
+  local h = actionY + 43
   local x, y = math.floor((width - w) / 2), math.floor((height - h) / 2)
   fill(x - 3, y - 3, w + 6, h + 6, p.bg)
   fill(x, y, w, h, p.alternate)
   fill(x, y, w, 2, p.teal)
-  local row = settingsRows[settingsRow]
   text(x + 12, y + 8, w - 24, 25, row[2], valueFont, p.text)
   text(x + 12, y + 33, w - 24, 17,
        "Receiver  " .. settingText(row[1], appliedSetting(row[1])), captionFont, p.muted)
-  local choices = row[3]
-  local choiceW = math.floor((w - 24 - (#choices - 1) * 4) / #choices)
+  local choiceW = math.floor((w - 24 - (columns - 1) * 4) / columns)
   for i, value in ipairs(choices) do
-    button(x + 12 + (i - 1) * (choiceW + 4), y + 55, choiceW, 29,
+    local c, r = (i - 1) % columns, math.floor((i - 1) / columns)
+    button(x + 12 + c * (choiceW + 4), y + 55 + r * 33, choiceW, 29,
            settingText(row[1], value), "choice", i, settingsChoice == i)
   end
   local actionW = math.floor((w - 32) / 2)
-  button(x + 12, y + 95, actionW, 31, "Cancel", "cancel")
-  button(x + w - 12 - actionW, y + 95, actionW, 31, "Apply", "apply", nil, true)
+  button(x + 12, y + actionY, actionW, 31, "Cancel", "cancel")
+  button(x + w - 12 - actionW, y + actionY, actionW, 31, "Apply", "apply", nil, true)
 end
 
 local monochromeDetails = false

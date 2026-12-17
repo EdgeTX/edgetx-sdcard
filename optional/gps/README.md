@@ -27,7 +27,9 @@ the receiver configuration bindings. Build supported EdgeTX firmware with
   is directly overhead. On touchscreens, tap a marker to inspect that
   satellite's signal and angles.
 - **Settings** shows the receiver's readback for GPS, Galileo, BeiDou,
-  GLONASS, QZSS, SBAS, the navigation rate, and UART baud. Turn the dial to
+  GLONASS, QZSS, SBAS, the navigation rate, and UART baud. Firmware with rate
+  discovery offers whole-Hz requests from 1 through 10 Hz. The receiver
+  configuration and link determine which requests can be verified. Turn the dial to
   select a row, press **ENTER** to edit, turn to choose, then press
   **ENTER** again to apply. **EXIT** cancels an edit. The measured position
   rate is shown separately from the configured rate. Confirmed changes are
