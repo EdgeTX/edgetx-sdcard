@@ -1,14 +1,14 @@
 local app_name = "MicroValues"
 
 local options = {
-    { "source_1"      , SOURCE  , {"1RSS", "cell","VFAS","RxBt","A1", "A2"} },
-    { "source_2"      , SOURCE  , {"RQly", "1RSS"} },
+    { "source_1"      , SOURCE  , {"RQly","cell","VFAS","RxBt","A1", "A2"} },
+    { "source_2"      , SOURCE  , {"RQly-", "1RSS"} },
     { "textColor"     , COLOR   , YELLOW },
     { "inactiveColor" , COLOR   , GREY },
     -- { "font_size", TEXT_SIZE},
     { "fontSizeValIdx", CHOICE   , 2 , {"Extra Small (6px)","Normal (8px)","Large (12px)","Extra Large (16px)","Huge (38px)"} },
     { "fontSizeKeyIdx", CHOICE   , 1 , {"Extra Small (6px)","Normal (8px)","Large (12px)","Extra Large (16px)","Huge (38px)"} },
-    { "align"        , ALIGNMENT, 0},
+    -- { "align"        , ALIGNMENT, 0},
 }
 
 local function translate(name)
@@ -19,7 +19,7 @@ local function translate(name)
         inactiveColor = "Inactive Color",
         fontSizeValIdx = "Font Size Value",
         fontSizeKeyIdx = "Font Size Key",
-        align = "Alignment"
+        -- align = "Alignment"
     }
     return translations[name]
 end

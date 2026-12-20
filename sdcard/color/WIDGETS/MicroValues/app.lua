@@ -27,7 +27,7 @@
 -- Author : Offer Shmuely
 -- Date: 2025
 local app_name = "MicroValues"
-local app_ver = "1.3"
+local app_ver = "1.5"
 
 
 -- imports
@@ -47,18 +47,12 @@ end
 
 --------------------------------------------------------------
 local function prettyPrintNone(val, precession)
-    -- log("prettyPrintNone - val:%s", val)
-    -- log("prettyPrintNone - precession:%s", precession)
+    -- log("prettyPrintNone - val:%s, precession:%s", val or "NA", precession or "NA")
     if val == nil then
         return "N/A (nil)"
     end
     if type(val) == "table" then
         return "N/A (table)"
-    end
-
-    if val == -1 then
-        --return "---"
-        val = 0
     end
 
     if precession == 0 then
@@ -77,17 +71,6 @@ local function prettyPrintNone(val, precession)
     return string.format("%2.0f", val)
 end
 
-local function calcColor()
-    local wgt = lvgl.getContext()
-    -- log("calcColor wgt: %s", wgt)
-
-    if wgt.tools == nil then return wgt.options.inactiveColor end
-    -- log("calcColor wgt.tools: %s", wgt.tools)
-    -- log("calcColor isTelemetryAvailable: %s", wgt.tools.isTelemetryAvailable())
-    if wgt.tools.isTelemetryAvailable() == false then return wgt.options.inactiveColor end
-    return wgt.options.textColor or wgt.options.inactiveColor
-end
-
 -------------------------------------------------------------------------------
 local function build_ui(wgt)
     local ts_w, ts_h, ts_voffset = wgt.tools.lcdSizeTextFixed("xxxx", wgt.fontSizeVal)
@@ -100,11 +83,11 @@ local function build_ui(wgt)
 
     lvgl.clear()
     lvgl.build({
-        { type="label", x=dx, y=y1+ts_voffset,                    font=wgt.fontSizeKey, color=calcColor, text=function() return wgt.source_name1 or "--" end },
-        { type="label", x=dx+wgt.source_name1_w, y=y1+ts_voffset, font=wgt.fontSizeVal, color=calcColor, text=function() return wgt.val_1_txt or "--" end },
+        { type="label", x=dx, y=y1+ts_voffset,                    font=wgt.fontSizeKey, color=function() return wgt.textColorCurrent end, text=function() return wgt.source_name1 or "--" end },
+        { type="label", x=dx+wgt.source_name1_w, y=y1+ts_voffset, font=wgt.fontSizeVal, color=function() return wgt.textColorCurrent end, text=function() return wgt.val_1_txt or "--" end },
         -- { type="rectangle", x=dx, y=0, w=220, h=ts_h, color=RED},
-        { type="label", x=dx, y=y2+ts_voffset,                    font=wgt.fontSizeKey, color=calcColor, text=function() return wgt.source_name2 or "--" end },
-        { type="label", x=dx+wgt.source_name2_w, y=y2+ts_voffset, font=wgt.fontSizeVal, color=calcColor, text=function() return wgt.val_2_txt or "--" end },
+        { type="label", x=dx, y=y2+ts_voffset,                    font=wgt.fontSizeKey, color=function() return wgt.textColorCurrent end, text=function() return wgt.source_name2 or "--" end },
+        { type="label", x=dx+wgt.source_name2_w, y=y2+ts_voffset, font=wgt.fontSizeVal, color=function() return wgt.textColorCurrent end, text=function() return wgt.val_2_txt or "--" end },
         -- { type="rectangle", x=dx, y=y2, w=220, h=ts_h, color=RED},
     })
 end
@@ -124,8 +107,8 @@ local function update(wgt, options)
     wgt.precession1 = -1
     wgt.precession2 = -1
 
-    wgt.last_value_1 = -1
-    wgt.last_value_2 = -1
+    wgt.last_value_1 = 0
+    wgt.last_value_2 = 0
     wgt.tools = LibWidgetToolsClass(m_log, app_name)
 
     wgt.source_name1 = wgt.tools.getSourceNameCleaned(wgt.options.source_1)
@@ -139,8 +122,10 @@ local function update(wgt, options)
     wgt.source_name1_w = wgt.tools.lcdSizeTextFixed(wgt.source_name1, wgt.fontSizeKey)
     wgt.source_name2_w = wgt.tools.lcdSizeTextFixed(wgt.source_name2, wgt.fontSizeKey)
 
+    wgt.textColorCurrent = wgt.options.textColor
 
-    wgt.isTypeSensor = false
+    wgt.isTypeSensor1 = false
+    wgt.isTypeSensor2 = false
 
     wgt.fieldinfo1 = wgt.tools.getSensorInfoByName(wgt.source_name1)
     -- wgt.fieldinfo1 = getFieldInfo(wgt.options.source_1)
@@ -161,7 +146,7 @@ local function update(wgt, options)
         -- wgt.unit = wgt.tools.unitIdToString(wgt.fieldinfo.unit)
         -- wgt.precession = wgt.tools.getSensorPrecession(base_source_name)
         wgt.unit1 = wgt.fieldinfo1.unit
-        wgt.precession1 = wgt.fieldinfo1.precession
+        wgt.precession1 = wgt.fieldinfo1.prec
 
     end
 
@@ -184,11 +169,11 @@ local function update(wgt, options)
         -- wgt.unit = wgt.tools.unitIdToString(wgt.fieldinfo2.unit)
         -- wgt.precession = wgt.tools.getSensorPrecession(base_source_name)
         wgt.unit2 = wgt.fieldinfo2.unit
-        wgt.precession2 = wgt.fieldinfo2.precession
-
+        wgt.precession2 = wgt.fieldinfo2.prec
     end
 
-    wgt.isTypeSensor = wgt.tools.isSensorExist(wgt.source_name1)
+    wgt.isTypeSensor1 = wgt.tools.isSensorExist(wgt.source_name1)
+    wgt.isTypeSensor2 = wgt.tools.isSensorExist(wgt.source_name2)
     build_ui(wgt)
 end
 
@@ -203,17 +188,31 @@ end
 
 
 local function calcWidgetValues(wgt)
-    if (wgt.isTypeSensor and wgt.tools.isTelemetryAvailable() == false and wgt.last_value_1 ~= nil) then
-        return
-    end
+    -- sensor values are frozen while telemetry is lost; other sources (switches, gvars...) stay live
+    local isTelemetryLost = wgt.tools.isTelemetryAvailable() == false
 
-    wgt.last_value_1 = getValue(wgt.options.source_1)
-    wgt.last_value_2 = getValue(wgt.options.source_2)
+    if not (wgt.isTypeSensor1 and isTelemetryLost) then
+        wgt.last_value_1 = getValue(wgt.options.source_1)
+    end
+    if not (wgt.isTypeSensor2 and isTelemetryLost) then
+        wgt.last_value_2 = getValue(wgt.options.source_2)
+    end
+end
+
+local function calcTextColor(wgt)
+    if wgt.tools.isTelemetryAvailable() == true then
+        wgt.textColorCurrent = wgt.options.textColor or wgt.options.inactiveColor
+    else
+        wgt.textColorCurrent = wgt.options.inactiveColor
+    end
 end
 
 local function background(wgt)
     if (wgt == nil) then return end
 
+    -- log("calcColor isTelemetryAvailable: %s", wgt.tools.isTelemetryAvailable())
+
+    calcTextColor(wgt)
     calcWidgetValues(wgt)
 end
 
@@ -223,8 +222,8 @@ local function refresh(wgt, event, touchState)
 
     background(wgt)
 
-    local str_v1 = prettyPrintNone(wgt.last_value_1, wgt.precession)
-    local str_v2 = prettyPrintNone(wgt.last_value_2, wgt.precession)
+    local str_v1 = prettyPrintNone(wgt.last_value_1, wgt.precession1)
+    local str_v2 = prettyPrintNone(wgt.last_value_2, wgt.precession2)
 
     -- wgt.val_1_txt = string.format("%s: %s%s", wgt.source_name1, str_v1, wgt.unit1)
     -- wgt.val_2_txt = string.format("%s: %s%s", wgt.source_name2, str_v2, wgt.unit2)
