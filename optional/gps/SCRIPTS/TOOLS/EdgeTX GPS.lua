@@ -18,7 +18,12 @@ local function readGps()
   local raw = getTxGPS()
   if type(raw) ~= "table" then return nil end
   local data = {
-    fix = raw.fix == true,
+    fix = raw.fix == true and raw.fresh ~= false,
+    protocol = raw.protocol,
+    packets = number(raw.packets),
+    errors = number(raw.errors),
+    visible = number(raw.visible),
+    peak = number(raw.maxCn0),
     sats = number(raw.numsat),
   }
   if data.fix then
@@ -366,7 +371,7 @@ local function drawColorOverview(data, now)
   local l, p = layout, palette
   local d = data or {}
   local fresh = snapshot and snapshot.fresh
-  local fix = d.fix and "Fix reported" or (data and "No fix reported" or "GPS offline")
+  local fix = d.fix and "Fix reported" or (data and "No fix reported" or "GPS unavailable")
   local statusW = math.floor(l.w / 2)
   text(l.x, l.y, statusW, 18, fix, smallFont, d.fix and p.teal or p.amber)
   local logStatus = logError and "CSV write error" or
@@ -375,10 +380,15 @@ local function drawColorOverview(data, now)
   if logStatus then
     text(l.x + statusW, l.y, l.w - statusW, 18, logStatus, captionFont, p.amber, true)
   end
+  if not logStatus and d.protocol and d.packets then
+    text(l.x + statusW, l.y, l.w - statusW, 18,
+         string.format("%s %d RX %d err", d.protocol, d.packets, d.errors or 0),
+         captionFont, p.muted, true)
+  end
   local metrics = {
     {"Used", display(d.sats, "%d")},
-    {"Reported", display(fresh and snapshot.reported or nil, "%d")},
-    {"Peak dB-Hz", display(fresh and snapshot.maxCn0 > 0 and snapshot.maxCn0 or nil, "%d")},
+    {"Reported", display(fresh and snapshot.reported or d.visible, "%d")},
+    {"Peak dB-Hz", display(fresh and snapshot.maxCn0 > 0 and snapshot.maxCn0 or d.peak, "%d")},
   }
   local cardY = l.y + 20
   local cardW = math.floor((l.w - l.gap * 2) / 3)
@@ -501,7 +511,8 @@ end
 
 local function settingsStatus()
   local d = settingsData
-  if not d then return "Firmware has no GPS settings API" end
+  if not d then return "GPS settings unavailable" end
+  if type(setTxGPSConfig) ~= "function" then return "Read-only GPS settings" end
   return settingsNotice or (not d.connected and "Waiting for UBX GPS") or d.status or ""
 end
 
@@ -577,7 +588,7 @@ local function drawMonochrome(data)
   lcd.drawText(1, 1, page == 1 and "EdgeTX GPS" or pageNames[page], INVERS)
   lcd.drawText(width - 25, 1, page .. "/" .. #pageNames, smallFont)
   if page == 1 then
-    lcd.drawText(1, y, data and (d.fix and "Fix reported" or "No fix reported") or "Internal GPS unavailable", smallFont)
+    lcd.drawText(1, y, data and (d.fix and "Fix reported" or "No fix reported") or "GPS unavailable", smallFont)
     if monochromeDetails then
       lcd.drawText(1, y + 9, "Alt " .. display(d.alt, "%.1f m"), smallFont)
       lcd.drawText(1, y + 18, "Speed " .. display(d.speed, "%.1f m/s"), smallFont)
@@ -589,7 +600,8 @@ local function drawMonochrome(data)
     end
   elseif page == 2 then
     if #satellites == 0 then
-      local status = not snapshot and "Waiting for NAV-SAT" or
+      local status = type(getTxGPSSatellites) ~= "function" and "Diagnostics unavailable" or
+                     not snapshot and "Waiting for NAV-SAT" or
                      (snapshot.fresh and "No satellites reported" or "NAV-SAT stale")
       lcd.drawText(1, y, status, smallFont)
     end
@@ -624,6 +636,9 @@ local function drawMonochrome(data)
     lcd.drawText(1, y, "Settings unavailable", smallFont)
   end
   local footer = logError and "CSV write error" or (filename and "ENT Stop CSV" or "ENT Log CSV")
+  if page == 1 and d.protocol and d.packets and not filename and not logError then
+    footer = string.format("%s %d RX %d err", d.protocol, d.packets, d.errors or 0)
+  end
   if page == 4 then
     local state = settingsStatus()
     footer = editing and "ENT Apply  EXIT Cancel" or

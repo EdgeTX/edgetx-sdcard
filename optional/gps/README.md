@@ -10,13 +10,16 @@ layout on monochrome radios. Use PAGE and the dial, or tap tabs, swipe the
 lists, and tap a setting or a satellite on a touchscreen. Monochrome
 radios can turn the dial on Overview to show additional position details.
 
+Select GPS on the connected AUX port in Hardware if it is not already assigned.
+A port reserved by Bluetooth or serial gimbals cannot also run GPS.
 Overview and CSV logging use getTxGPS() for the radio-side receiver.
 Satellites and Sky plot require the UBX NAV-SAT Lua binding. Settings uses
 the receiver configuration bindings. Build supported EdgeTX firmware with
 `GPS_RECEIVER_DIAGNOSTICS=ON` to enable those bindings.
 
 - **Overview** shows the navigation fix, position, HDOP, satellite totals
-  and strongest reported signal.
+  and strongest reported signal. With diagnostics enabled the protocol, packet
+  and error counters distinguish an idle UART from a receiver without a fix.
 - **Satellites** lists the constellation, satellite ID, C/N₀ in dB-Hz, use in
   the navigation solution, elevation, azimuth and tracking status. The dial
   scrolls the list. A dash in the signal column means the receiver reports no
